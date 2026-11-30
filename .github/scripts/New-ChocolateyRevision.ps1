@@ -36,32 +36,27 @@ function Set-NuspecVersion([string]$Value) {
 }
 
 function Get-FeedVersions {
-    # Enumerate all versions returned by the community feed, not just the latest
-    # approved version. Follow pagination and fail closed if the query fails.
-    $url = "https://community.chocolatey.org/api/v2/FindPackagesById()?id='$Package'"
-    $seen = [System.Collections.Generic.HashSet[string]]::new()
-    while ($url) {
-        if (-not $seen.Add($url)) { throw 'Chocolatey feed pagination loop.' }
-        $uri = [uri]$url
-        if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'community.chocolatey.org') {
-            throw "Unexpected Chocolatey feed URL: $url"
-        }
-        $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -Headers @{ Accept = 'application/atom+xml' }
-        [xml]$feed = $response.Content
-        if ($feed.DocumentElement.LocalName -ne 'feed') { throw 'Unexpected Chocolatey feed response.' }
-        foreach ($entry in $feed.SelectNodes("/*[local-name()='feed']/*[local-name()='entry']")) {
-            $props = $entry.SelectSingleNode(".//*[local-name()='properties']")
-            if (-not $props) { throw 'Feed entry missing package metadata.' }
-            $id = $props.SelectSingleNode("*[local-name()='Id']")
-            $version = $props.SelectSingleNode("*[local-name()='Version']")
-            if (-not $id -or -not $version) { throw 'Feed entry missing ID or version.' }
-            if ($id.InnerText -ieq $Package -and $version.InnerText -match '^\d+\.\d+(\.\d+){0,2}$') {
-                ConvertTo-NumericVersion $version.InnerText
-            }
-        }
-        $next = $feed.SelectSingleNode("/*[local-name()='feed']/*[local-name()='link'][@rel='next']")
-        $url = if ($next) { [uri]::new($uri, $next.GetAttribute('href')).AbsoluteUri } else { $null }
+    # Use Chocolatey's own feed client rather than assuming the OData XML
+    # contains a particular set of metadata elements.
+    $rows = @(choco search $Package --exact --all-versions --limit-output --source 'https://community.chocolatey.org/api/v2/')
+    $exitCode = $LASTEXITCODE
+    if ($exitCode -ne 0) {
+        throw "Chocolatey version lookup failed (exit code $exitCode)."
     }
+
+    $versions = @(
+        foreach ($row in $rows) {
+            # Limited output uses package-id|version. Ignore informational lines.
+            $parts = ([string]$row).Trim() -split '\|', 2
+            if ($parts.Count -ne 2 -or $parts[0] -ine $Package) { continue }
+            ConvertTo-NumericVersion $parts[1].Trim()
+        }
+    )
+    if ($versions.Count -eq 0) {
+        throw "Chocolatey returned no parseable published versions for $Package. Refusing to guess the next revision."
+    }
+    Write-Host "Chocolatey returned $($versions.Count) version(s) for $Package."
+    return $versions
 }
 
 Push-Location $dir
