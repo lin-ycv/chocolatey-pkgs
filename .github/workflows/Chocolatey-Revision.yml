@@ -1,0 +1,96 @@
+name: Chocolatey Package Revision
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to revise
+        required: true
+        type: choice
+        options:
+          - everythingcmdpal
+          - everythingcmdpal3
+          - everythingpowertoys
+          - everything-development
+          - windows-app-runtime16
+          - windows-app-runtime17
+      dry_run:
+        description: Build and test without publishing or committing
+        type: boolean
+        default: true
+      reason:
+        description: Reason for revision (optional)
+        type: string
+        required: false
+
+concurrency:
+  group: chocolatey-publish-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  revise:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+      - name: Install Chocolatey Automatic Package Updater
+        run: Install-Module Chocolatey-AU -Force -Scope CurrentUser -ErrorAction Stop
+      - name: Synchronize upstream and build revised package
+        id: revision
+        env:
+          PACKAGE: ${{ inputs.package }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/New-ChocolateyRevision.ps1 -Package $env:PACKAGE
+      - name: Test revised package installation
+        env:
+          NUPKG: ${{ steps.revision.outputs.nupkg }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module Chocolatey-AU -ErrorAction Stop
+          Test-Package -Install -Nu $env:NUPKG
+      - name: Publish revised package
+        if: inputs.dry_run == false
+        env:
+          NUPKG: ${{ steps.revision.outputs.nupkg }}
+          CHOCO_KEY: ${{ secrets.CHOCO_KEY }}
+          BASE_SHA: ${{ steps.revision.outputs.base_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:CHOCO_KEY) { throw 'Missing CHOCO_KEY secret.' }
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { throw 'Could not refresh main.' }
+          if ((git rev-parse origin/main) -ne $env:BASE_SHA) {
+            throw 'main changed during preparation. Rerun to avoid publishing stale package files.'
+          }
+          choco push $env:NUPKG --source 'https://push.chocolatey.org/' --key $env:CHOCO_KEY
+          if ($LASTEXITCODE -ne 0) { throw "Chocolatey push failed: $LASTEXITCODE" }
+      - name: Commit revised package sources
+        if: inputs.dry_run == false
+        uses: stefanzweifel/git-auto-commit-action@v7.2.1
+        with:
+          branch: main
+          commit_message: 'Revise ${{ inputs.package }} to ${{ steps.revision.outputs.version }}'
+          file_pattern: 'manifests/${{ inputs.package }}/*.nuspec manifests/${{ inputs.package }}/tools/*.ps1'
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+      - name: Revision summary
+        if: always() && steps.revision.outcome == 'success'
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ steps.revision.outputs.version }}
+          REASON: ${{ inputs.reason }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          "Package: $env:PACKAGE" >> $env:GITHUB_STEP_SUMMARY
+          "Revision: $env:VERSION" >> $env:GITHUB_STEP_SUMMARY
+          "Dry run: $env:DRY_RUN" >> $env:GITHUB_STEP_SUMMARY
+          "Reason: $env:REASON" >> $env:GITHUB_STEP_SUMMARY

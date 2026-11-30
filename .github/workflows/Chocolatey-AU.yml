@@ -5,6 +5,10 @@ on:
     - cron:  '27 9 * * 3'
   workflow_dispatch:
 
+concurrency:
+  group: chocolatey-publish-main
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: pwsh
@@ -28,7 +32,7 @@ jobs:
         ]
 
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
         with:
           ref: main
 
@@ -65,7 +69,7 @@ jobs:
         if: steps.update.outputs.UpdateStatus == 'Update Available' && steps.update.outputs.NupkgPath != ''
 
       - name: Commit Updates
-        uses: stefanzweifel/git-auto-commit-action@v5.2.0
+        uses: stefanzweifel/git-auto-commit-action@v7.2.1
         with:
           commit_message: Updated - ${{ matrix.package }} ${{ steps.update.outputs.newversion }} ${{ steps.push.outputs.date }}
           file_pattern: '*.nuspec *.ps1'
