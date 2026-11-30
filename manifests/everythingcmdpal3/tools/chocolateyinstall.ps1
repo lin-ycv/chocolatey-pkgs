@@ -29,5 +29,5 @@ $args = @{
 }
 $destinationPath = Get-ChocolateyWebFile @args
 $escapedPath = $destinationPath.Replace("'", "''")
-Start-ChocolateyProcessAsAdmin -ExeToRun 'powershell.exe' -Statements "-NoProfile -Command `"Add-AppxPackage -LiteralPath '$escapedPath'`""
+Start-ChocolateyProcessAsAdmin -ExeToRun 'powershell.exe' -Statements "-NoProfile -Command `"Add-AppxPackage -Path '$escapedPath'`""
 Write-Host 'Reminder: PowerToys / Command Palette and Everything must be installed separately.'
