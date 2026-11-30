@@ -1,11 +1,11 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Stop-Process -Name 'EverythingCmdPal' -ErrorAction SilentlyContinue
 
 # update.ps1 maintains all four values; ARM64 is optional.
-$url64 = 'https://github.com/lin-ycv/EverythingCommandPalette/releases/download/v0.1.0/VictorLin.EverythingCP_0.1.0.0_x64__yazqh14evg2ve.Msix'
-$hash64 = 'c8fed72e7ff3cf59a01447b3bf2e200b55e8f03ee9d1c0b6b84db4e6b072340a'
-$urlArm64 = ''
-$hashArm64 = ''
+$url64 = 'https://github.com/lin-ycv/EverythingCommandPalette/releases/download/v0.12.26083.0/VictorLin.EverythingCP_0.12.26083.0_x64__yazqh14evg2ve.Msix'
+$hash64 = 'f97f068a7438eccb7691fe1d887b84ef7994e630a77b914a1f75848441b08c9f'
+$urlArm64 = 'https://github.com/lin-ycv/EverythingCommandPalette/releases/download/v0.12.26083.0/VictorLin.EverythingCP_0.12.26083.0_arm64__yazqh14evg2ve.Msix'
+$hashArm64 = '7ba5cdb50ede1cb35c31601d9060a83bbb4fed06cbf1b46c71ea76c264f01a4f'
 
 $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 switch ($architecture) {
